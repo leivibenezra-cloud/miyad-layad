@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="description" content="שליחת קבצים בכל גודל ישירות ממכשיר למכשיר, עם סריקה של קוד QR">
+<title>מיד ליד</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#FFC631">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Hebrew:wght@400;500;600&family=Karantina:wght@700&display=swap">
+<style>
+:root{--ground:#FFC631;--ink:#0E3F37;--soft:#2F5038;--ghost:#EFB316;--line:rgba(14,63,55,.22);--press:#0A2F29;--bad:#8E1B0B;
+  --ease:cubic-bezier(.22,1,.36,1)}
+[data-side=receive]{--ground:#0E4A40;--ink:#FFC631;--soft:#D5E3D6;--ghost:#175A4E;--line:rgba(255,198,49,.24);--press:#FFD565;--bad:#FFB4A3}
+*{box-sizing:border-box;margin:0}
+[hidden]{display:none!important}
+html{background:var(--ground)}
+body{min-height:100svh;background:var(--ground);color:var(--ink);font:400 17px/1.6 "IBM Plex Sans Hebrew","Noto Sans Hebrew",Arial,sans-serif;
+  display:flex;flex-direction:column;padding:max(16px,env(safe-area-inset-top)) 24px max(24px,env(safe-area-inset-bottom));-webkit-tap-highlight-color:transparent}
+.mark{font:700 28px/1 Karantina,"IBM Plex Sans Hebrew",sans-serif;color:var(--ink);text-decoration:none;align-self:flex-start;padding:8px 0}
+main{flex:1;width:100%;max-width:1040px;margin:0 auto;display:grid;align-content:center;gap:24px;padding:16px 0}
+.stage{position:relative;width:min(100%,46svh,400px);min-width:min(100%,264px);aspect-ratio:1;justify-self:center}
+canvas{width:100%;height:100%;display:block}
+.pick{position:absolute;inset:0;border:0;background:none;color:inherit;font:inherit;cursor:pointer;display:grid;place-items:center;border-radius:4px}
+.pick span{background:var(--ink);color:var(--ground);font-weight:600;font-size:18px;padding:16px 24px;border-radius:4px;transition:transform .14s var(--ease),background-color .14s}
+.pick:active span{transform:scale(.97)}
+body.over .pick span{background:var(--press)}
+h1{font:700 clamp(52px,15vw,92px)/.92 Karantina,"IBM Plex Sans Hebrew",sans-serif;text-wrap:balance}
+.say{display:grid;gap:12px;align-content:center;min-width:0}
+#sub{color:var(--soft);max-width:44ch;text-wrap:pretty}
+#sub.bad{color:var(--bad);font-weight:500}
+.num{font-variant-numeric:tabular-nums}
+.acts{display:flex;flex-wrap:wrap;gap:12px;margin-top:4px}
+.btn{font:600 17px/1 "IBM Plex Sans Hebrew",Arial,sans-serif;min-height:52px;padding:0 20px;border-radius:4px;border:2px solid var(--ink);background:none;color:var(--ink);cursor:pointer;
+  text-decoration:none;display:inline-flex;align-items:center;justify-content:center;transition:transform .14s var(--ease),background-color .14s}
+.btn.main{background:var(--ink);color:var(--ground);flex:1 1 auto}
+.btn.small{min-height:44px;padding:0 16px;font-size:15px;flex:none}
+.btn:active{transform:scale(.97)}
+@media(hover:hover){.btn.main:hover,.pick:hover span{background:var(--press)}}
+:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+ul{list-style:none;padding:0;border-top:1px solid var(--line);max-height:232px;overflow:auto;margin-top:4px}
+li{display:flex;align-items:center;gap:12px;min-height:48px;padding:4px 0;border-bottom:1px solid var(--line);font-size:15px}
+li .n{flex:1;text-align:right;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+li .s{color:var(--soft);flex:none}
+@media(min-width:820px){
+  main{grid-template-columns:minmax(0,1fr) 440px;gap:72px;align-items:center}
+  .stage{width:440px;max-width:none;grid-column:2;grid-row:1}.say{grid-column:1;grid-row:1}
+  .btn.main{flex:none}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body data-side="send">
+<a class="mark" href="/">מיד ליד</a>
+<main>
+  <div class="stage">
+    <canvas id="qr" role="img" aria-label="קוד QR לקבלת הקבצים"></canvas>
+    <button class="pick" id="pick"><span>בחירת קבצים</span></button>
+  </div>
+  <section class="say">
+    <h1 id="title">כל קובץ, ישר לחבר</h1>
+    <p id="sub" role="status">בוחרים קבצים, החבר סורק את הקוד, והם עוברים מהמכשיר שלך לשלו. בלי מגבלת גודל, ושום שרת לא שומר עותק.</p>
+    <div class="acts" id="acts"></div>
+    <ul id="list" hidden></ul>
+  </section>
+</main>
+<input type="file" id="file" multiple hidden>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js" integrity="sha384-nlUQ8ZqCbvStErob+biJNzSgltf6urV3VGqhfIfzhmg9RXmpeRm76ELw0pYnKlTR" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js" integrity="sha384-8FWZA6BGMXhsfO+BLtrJK0We6gg5o1JyO8xQm6peWDEUs17ACA5ziE/NIAkl9z2k" crossorigin="anonymous"></script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const LOCAL = location.hostname === 'localhost';
+const Q = new URLSearchParams(location.search);
+const KB = 1024, MB = KB * KB;
+const CHUNK = 64 * KB, BLOCK = 2 * MB, WINDOW = 32 * MB, WRITE = 512 * KB;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const rand = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => 'abcdefghijkmnpqrstuvwxyz23456789'[b & 31]).join('');
+
+/* ---------- טקסט ומספרים ---------- */
+const iso = s => '\u2066' + s + '\u2069';
+function size(b) {
+  const u = ['B', 'KB', 'MB', 'GB', 'TB']; let i = 0;
+  while (b >= 1000 && i < 4) { b /= 1000; i++; }
+  return iso((i && b < 100 ? b.toFixed(1) : Math.round(b)) + ' ' + u[i]);
+}
+function eta(s) {
+  if (!isFinite(s)) return '';
+  if (s < 60) return 'פחות מדקה';
+  const m = Math.round(s / 60);
+  if (m < 60) return m === 1 ? 'עוד דקה' : `עוד ${m} דקות`;
+  const h = Math.floor(m / 60), r = m % 60;
+  return `עוד ${h === 1 ? 'שעה' : h + ' שעות'}${r ? ` ו־${r} דק׳` : ''}`;
+}
+const count = n => n === 1 ? 'קובץ אחד' : `${n} קבצים`;
+class Speed {
+  constructor() { this.s = []; }
+  add(v) { const t = performance.now(); this.s.push([t, v]); while (this.s.length > 2 && t - this.s[0][0] > 5000) this.s.shift(); }
+  get() { const a = this.s[0], b = this.s[this.s.length - 1]; return a && b[0] - a[0] > 400 ? (b[1] - a[1]) / (b[0] - a[0]) * 1000 : 0; }
+}
+function say(title, sub, acts = [], bad = false) {
+  if ($('title').textContent !== title) $('title').textContent = title;
+  $('sub').textContent = sub; $('sub').className = bad ? 'bad' : 'num';
+  const key = acts.map(a => a[0]).join('|');
+  if ($('acts').dataset.k === key) return;
+  $('acts').dataset.k = key;
+  $('acts').replaceChildren(...acts.map(([label, fn, main]) => {
+    const b = document.createElement('button');
+    b.className = 'btn' + (main ? ' main' : ''); b.textContent = label; b.onclick = () => fn(b); return b;
+  }));
+}
+function list(files) {
+  $('list').hidden = false;
+  $('list').replaceChildren(...files.map(f => {
+    const li = document.createElement('li'), n = document.createElement('bdi'), s = document.createElement('span');
+    n.className = 'n'; n.textContent = f.name; s.className = 's num'; s.textContent = size(f.size); li.append(n, s); return li;
+  }));
+}
+
+/* ---------- הקוד: אצל השולח הוא מתרוקן, אצל המקבל הוא מתמלא ---------- */
+const code = {
+  n: 33, m: null, key: [], shown: 0, goal: 0, born: 0, raf: 0,
+  still: matchMedia('(prefers-reduced-motion:reduce)').matches,
+  finder(r, c) {
+    const f = (a, b) => { const d = Math.max(Math.abs(a - 3), Math.abs(b - 3)); return d <= 3 && d !== 2; };
+    const n = this.n;
+    return (r < 7 && c < 7 && f(r, c)) || (r < 7 && c >= n - 7 && f(r, c - n + 7)) || (r >= n - 7 && c < 7 && f(r - n + 7, c));
+  },
+  make(url) {
+    const q = qrcode(0, 'M'); q.addData(url); q.make();
+    this.n = q.getModuleCount(); this.m = q; this.key = [];
+    for (let r = 0; r < this.n; r++) for (let c = 0; c < this.n; c++) {
+      const j = Math.abs(Math.sin(r * 127.1 + c * 311.7) * 43758.5453) % 1;
+      this.key.push(Math.min(.999, Math.max(.001, (r / this.n) * .82 + j * .18)));
+    }
+    this.shown = this.goal = 0; this.born = performance.now(); this.kick();
+  },
+  set(p) { this.goal = p; this.kick(); },
+  kick() { if (!this.raf) this.raf = requestAnimationFrame(() => this.draw()); },
+  draw() {
+    this.raf = 0;
+    const cv = $('qr'), px = Math.round(cv.clientWidth * Math.min(3, devicePixelRatio || 1));
+    if (cv.width !== px) cv.width = cv.height = px;
+    const g = cv.getContext('2d'), css = getComputedStyle(document.body), n = this.n;
+    const cell = Math.floor(px / n), o = Math.floor((px - cell * n) / 2);
+    const ink = css.getPropertyValue('--ink'), ghost = css.getPropertyValue('--ghost');
+    this.shown += (this.goal - this.shown) * (this.still ? 1 : .16);
+    if (Math.abs(this.goal - this.shown) < .0008) this.shown = this.goal;
+    const birth = this.still ? 1 : Math.min(1, (performance.now() - this.born) / 600);
+    const recv = document.body.dataset.side === 'receive';
+    g.clearRect(0, 0, px, px);
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+      if (!(this.m ? this.m.isDark(r, c) : this.finder(r, c))) continue;
+      let on = true;
+      if (this.m) {
+        const k = this.key[r * n + c];
+        if (k > birth && !this.finder(r, c)) continue;
+        on = recv ? k < this.shown : k >= this.shown;
+      }
+      g.fillStyle = on ? ink : ghost; g.fillRect(o + c * cell, o + r * cell, cell, cell);
+    }
+    if (this.shown !== this.goal || (this.m && birth < 1)) this.kick();
+  }
+};
+addEventListener('resize', () => code.kick());
+
+/* ---------- משותף ---------- */
+let lock = null, busy = false;
+async function awake() { try { if (!lock || lock.released) lock = await navigator.wakeLock.request('screen'); } catch (_) {} }
+addEventListener('beforeunload', e => { if (busy) { e.preventDefault(); e.returnValue = ''; } });
+function newPeer(id) {
+  const o = { debug: 0 };
+  if (LOCAL && Q.get('sig')) Object.assign(o, { host: 'localhost', port: +Q.get('sig'), path: '/', secure: false, config: { iceServers: [] } });
+  return id ? new Peer(id, o) : new Peer(o);
+}
+const put = (conn, o) => { try { if (conn.dataChannel && conn.dataChannel.readyState === 'open') conn.dataChannel.send(JSON.stringify(o)); } catch (_) {} };
+
+/* ---------- שולח ---------- */
+const S = { files: [], id: '', peer: null, clients: new Map(), total: 0 };
+const linkOf = id => location.origin + '/' + (LOCAL ? location.search : '') + '#' + id;
+
+function choose(files) {
+  files = [...files]; if (!files.length) return;
+  S.clients.forEach(c => c.conn.close()); S.clients.clear();
+  S.files = files; S.total = files.reduce((a, f) => a + f.size, 0);
+  S.id = rand(20); $('pick').hidden = true; busy = true; awake();
+  code.make(linkOf(S.id)); list(files); listen(); paintSend();
+}
+function listen() {
+  if (S.peer) S.peer.destroy();
+  const id = S.id, p = S.peer = newPeer(id);
+  const again = async () => { await sleep(2500); if (S.peer === p && S.id === id) listen(); };
+  p.on('open', () => { S.ready = true; paintSend(); });
+  p.on('connection', accept);
+  // חיבור הסריקה נפל. העברות שכבר רצות ממשיכות, כי הן לא עוברות דרכו.
+  p.on('disconnected', async () => { S.ready = false; paintSend(); await sleep(1000); if (S.peer === p && p.disconnected && !p.destroyed) p.reconnect(); });
+  p.on('error', e => {
+    if (S.peer !== p) return;
+    if (['peer-unavailable', 'webrtc'].includes(e.type)) return;
+    S.ready = false; paintSend();
+    if ([...S.clients.values()].some(c => c.live && !c.done)) { setTimeout(() => S.peer === p && p.disconnected && !p.destroyed && p.reconnect(), 3000); return; }
+    again();
+  });
+}
+function accept(conn) {
+  const rid = String((conn.metadata || {}).rid || conn.peer);
+  let c = S.clients.get(rid);
+  if (!c) S.clients.set(rid, c = { rid, base: 0, acked: 0, done: false, speed: new Speed(), tok: 0 });
+  else if (c.conn !== conn) { c.tok++; try { c.conn.close(); } catch (_) {} }
+  c.conn = conn; c.wake = () => {}; const mine = () => c.conn === conn;
+  conn.on('open', () => {
+    c.live = true; c.seen = Date.now();
+    conn.dataChannel.bufferedAmountLowThreshold = MB;
+    conn.dataChannel.addEventListener('bufferedamountlow', () => c.wake());
+    put(conn, { t: 'files', files: S.files.map(f => ({ name: f.name, size: f.size })) }); paintSend();
+  });
+  conn.on('data', d => {
+    if (!mine() || typeof d !== 'string') return;
+    let m; try { m = JSON.parse(d); } catch (_) { return; }
+    c.seen = Date.now(); c.live = true;
+    const before = i => S.files.slice(0, i).reduce((a, f) => a + f.size, 0);
+    if (m.t === 'get' && S.files[m.i] && m.off >= 0) { c.started = true; c.i = m.i; c.off = m.off; c.acked = before(m.i) + m.off; c.wake(); pump(c, conn, m.i, m.off); }
+    if (m.t === 'ack' && S.files[m.i]) { if (m.i === c.i) c.off = Math.max(c.off, m.off); c.acked = before(m.i) + m.off; c.speed.add(c.acked); c.wake(); }
+    if (m.t === 'done') { c.done = true; c.acked = S.total; }
+    paintSend();
+  });
+  const gone = () => { if (mine()) { c.live = false; c.tok++; c.wake(); paintSend(); } };
+  conn.on('close', gone); conn.on('error', gone);
+}
+async function pump(c, conn, i, pos) {
+  const tok = ++c.tok, f = S.files[i], dc = conn.dataChannel, ok = () => c.tok === tok && dc.readyState === 'open';
+  const wait = () => new Promise(r => { const t = setTimeout(r, 1000); c.wake = () => { clearTimeout(t); r(); }; });
+  try {
+    while (pos < f.size && ok()) {
+      const block = new Uint8Array(await f.slice(pos, pos + BLOCK).arrayBuffer());
+      if (!block.length) throw new Error('empty');
+      for (let k = 0; k < block.length && ok();) {
+        if (dc.bufferedAmount > 4 * MB || pos - c.off > WINDOW) { await wait(); continue; }
+        const part = block.subarray(k, k + CHUNK); dc.send(part); k += part.length; pos += part.length;
+      }
+    }
+  } catch (e) {
+    if (!ok()) return;
+    c.bad = true; put(conn, { t: 'err', i }); paintSend();
+  }
+}
+const shareActs = () => {
+  const a = [];
+  if (navigator.share) a.push(['שליחת הקישור', () => navigator.share({ url: linkOf(S.id) }).catch(() => {}), true]);
+  a.push(['העתקת הקישור', async b => { try { await navigator.clipboard.writeText(linkOf(S.id)); b.textContent = 'הקישור הועתק'; } catch (_) { prompt('הקישור:', linkOf(S.id)); } }, !navigator.share]);
+  return a;
+};
+const other = ['קבצים אחרים', () => $('file').click()];
+function paintSend() {
+  if (!S.files.length) return;
+  const cs = [...S.clients.values()], act = cs.filter(c => c.started && !c.done), c = act[act.length - 1], many = act.length > 1 ? ` ${act.length} מכשירים מקבלים עכשיו.` : '';
+  if (c && c.bad) return say('הקובץ לא נקרא', 'אי אפשר לקרוא את הקובץ מהמכשיר. ייתכן שהוא נמחק או שהוא שמור רק בענן. בחרו אותו מחדש.', [other], true);
+  if (c) {
+    const p = S.total ? c.acked / S.total : 1, v = c.speed.get(); code.set(p);
+    if (!c.live) return say(iso(Math.floor(p * 100) + '%'), 'החיבור נפל. ההעברה תמשיך מאותה נקודה ברגע שהחבר יתחבר שוב.', []);
+    return say(iso(Math.floor(p * 100) + '%'), `${size(c.acked)} מתוך ${size(S.total)}${v ? `, ${size(v)} לשנייה, ${eta((S.total - c.acked) / v)}` : ''}. השאירו את שני המסכים פתוחים.${many}`, []);
+  }
+  if (cs.some(c => c.done) && !S.more) { busy = false; code.set(1); return say('הגיע ליעד', `${count(S.files.length)}, ${size(S.total)}, נמצאים אצל החבר.`, [other, ['לעוד חבר', () => { S.more = true; busy = true; S.clients.clear(); code.make(linkOf(S.id)); S.more = false; paintSend(); }]]); }
+  code.set(0);
+  if (cs.some(c => c.live && !c.done)) return say('החבר מחובר', 'עכשיו נשאר לו ללחוץ על קבלה.', []);
+  if (!S.ready) return say('מכינים את הקוד', 'מתחברים. אם זה נמשך יותר מכמה שניות, בדקו שיש אינטרנט.', []);
+  say('סרקו עם המצלמה', 'החבר מכוון את מצלמת הטלפון אל הקוד. הוא רחוק? שלחו לו את הקישור. הדף הזה נשאר פתוח עד הסוף.', shareActs());
+}
+setInterval(() => S.clients.forEach(c => {
+  if (!c.live) return; put(c.conn, { t: 'hb' });
+  if (Date.now() - c.seen > 20000) { c.live = false; paintSend(); }
+}), 3000);
+
+/* ---------- לאן נשמר הקובץ אצל המקבל ---------- */
+// 1. ישר להורדות (אנדרואיד ומחשב)
+async function streamSink(f) {
+  const reg = await navigator.serviceWorker.ready, id = rand(16), ch = new MessageChannel();
+  let pull = null, asked = false, dead = null; const hooks = {};
+  const hit = new Promise((ok, no) => { hooks.hit = ok; setTimeout(() => no(new Error('nohit')), 60000); });
+  const ready = new Promise((ok, no) => { hooks.ready = ok; setTimeout(() => no(new Error('nosw')), 6000); });
+  hit.catch(() => {});
+  ch.port1.onmessage = e => {
+    if (e.data === 'ready') hooks.ready(); if (e.data === 'hit') hooks.hit();
+    if (e.data === 'pull') { if (pull) { const r = pull; pull = null; r(); } else asked = true; }
+    if (e.data === 'cancel') { dead = new Error('cancel'); if (pull) { const r = pull; pull = null; r(); } }
+  };
+  reg.active.postMessage({ t: 'job', id, name: f.name, size: f.size }, [ch.port2]);
+  await ready;
+  const ping = setInterval(() => reg.active && reg.active.postMessage({ t: 'ping' }), 8000);
+  const fr = document.createElement('iframe'); fr.hidden = true; fr.src = '/__dl/' + id; document.body.append(fr);
+  try { await hit; } catch (e) { clearInterval(ping); fr.remove(); throw e; }
+  const turn = async () => { if (dead) throw dead; if (asked) asked = false; else await new Promise(r => { pull = r; }); if (dead) throw dead; };
+  return {
+    async write(buf) { await turn(); ch.port1.postMessage(buf, [buf]); },
+    async close() { await turn(); ch.port1.postMessage('end'); clearInterval(ping); setTimeout(() => fr.remove(), 60000); return null; },
+    abort() { clearInterval(ping); ch.port1.postMessage('abort'); }
+  };
+}
+// 2. לדיסק הפנימי של הדפדפן, ואז שמירה בלחיצה (אייפון)
+async function diskSink(f) {
+  const root = await navigator.storage.getDirectory(), key = 'f-' + rand(12);
+  const est = await navigator.storage.estimate().catch(() => ({}));
+  if (est.quota && est.quota - (est.usage || 0) < f.size) throw new Error('space');
+  const src = `let h,p=0;onmessage=async e=>{try{const d=e.data;if(d.open){const r=await navigator.storage.getDirectory();h=await(await r.getFileHandle(d.open,{create:true})).createSyncAccessHandle()}
+    else if(d==='end'){h.flush();h.close()}else{const u=new Uint8Array(d);let k=0;while(k<u.length){const w=h.write(u.subarray(k),{at:p});if(!w)throw new Error('space');k+=w;p+=w}}postMessage(1)}catch(x){postMessage(String(x.message||x))}}`;
+  const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' })), w = new Worker(url);
+  const call = (m, t) => new Promise((ok, no) => { w.onmessage = e => e.data === 1 ? ok() : no(new Error(/quota|space/i.test(e.data) ? 'space' : e.data)); w.onerror = () => no(new Error('worker')); w.postMessage(m, t || []); });
+  await call({ open: key });
+  return {
+    write: b => call(b, [b]),
+    async close() { await call('end'); w.terminate(); return (await root.getFileHandle(key)).getFile(); },
+    abort() { w.terminate(); root.removeEntry(key).catch(() => {}); }
+  };
+}
+// 3. לזיכרון, רק אם אין ברירה
+async function memorySink() { const a = []; return { async write(b) { a.push(new Blob([b])); }, async close() { return new Blob(a); }, abort() { a.length = 0; } }; }
+
+const apple = /iP(hone|ad|od)/.test(navigator.userAgent) || (/^((?!chrome|chromium|android|crios|fxios|edg).)*safari/i.test(navigator.userAgent));
+let kind = LOCAL && Q.get('sink') || (!apple && 'serviceWorker' in navigator ? 'stream' : 'disk');
+async function openSink(f) {
+  if (kind === 'stream') try { return await streamSink(f); } catch (_) { kind = 'disk'; }
+  if (kind === 'disk') try { return await diskSink(f); } catch (e) { if (e.message === 'space') throw e; kind = 'memory'; }
+  if (f.size > 1.5e9) throw new Error('memory');
+  return memorySink();
+}
+
+/* ---------- מקבל ---------- */
+const R = { id: '', rid: rand(16), files: null, i: 0, got: 0, wrote: 0, on: false, try: 0, saved: [], speed: new Speed(), buf: [], bufLen: 0, chain: Promise.resolve() };
+function connect() {
+  const n = ++R.try; R.live = false; R.conn = null;
+  if (R.peer) R.peer.destroy();
+  const p = R.peer = newPeer(), mine = () => R.try === n;
+  const retry = async (ms = 2500) => { if (!mine()) return; R.live = false; R.fails = (R.fails || 0) + 1; paintRecv(); await sleep(ms); if (mine() && !R.end) connect(); };
+  const t = setTimeout(() => !R.live && retry(0), 20000);
+  p.on('open', () => {
+    if (!mine() || R.conn) return;
+    const c = R.conn = p.connect(R.id, { serialization: 'raw', reliable: true, metadata: { rid: R.rid } });
+    c.on('data', d => { if (mine()) { R.seen = Date.now(); receive(c, d); } });
+    c.on('open', () => { if (mine()) { clearTimeout(t); R.live = true; R.fails = 0; R.asleep = false; R.seen = Date.now(); paintRecv(); } });
+    c.on('close', () => retry(800)); c.on('error', () => retry());
+  });
+  p.on('error', e => { clearTimeout(t); if (mine() && !R.live) { R.asleep = e.type === 'peer-unavailable'; retry(3000); } });
+}
+const ask = () => { if (R.on && R.conn && R.sink) put(R.conn, { t: 'get', i: R.i, off: R.got }); };
+function receive(c, d) {
+  if (typeof d === 'string') {
+    const m = JSON.parse(d);
+    if (m.t === 'files') { if (!R.files) { R.files = m.files.map(f => ({ name: String(f.name).replace(/[\/\\\u0000-\u001f\u202a-\u202e\u2066-\u2069]/g, '_') || 'file', size: Math.max(0, +f.size || 0) })); R.total = R.files.reduce((a, f) => a + f.size, 0); list(R.files); } if (R.end) put(c, { t: 'done' }); else ask(); paintRecv(); }
+    if (m.t === 'err' && R.on) R.stop(new Error('src'));
+    return;
+  }
+  if (!R.on || !R.sink) return;
+  const f = R.files[R.i], u = new Uint8Array(d);
+  if (R.got + u.length > f.size) return;
+  R.got += u.length; R.buf.push(u); R.bufLen += u.length;
+  if (R.bufLen >= WRITE || R.got === f.size) flush();
+  if (R.got === f.size) R.full();
+}
+function flush() {
+  if (!R.bufLen) return;
+  const b = new Uint8Array(R.bufLen); let k = 0; for (const u of R.buf) { b.set(u, k); k += u.length; }
+  const len = b.length, i = R.i, s = R.sink; R.buf = []; R.bufLen = 0;
+  R.chain = R.chain.then(() => s.write(b.buffer)).then(() => {
+    R.wrote += len; if (R.conn) put(R.conn, { t: 'ack', i, off: R.wrote }); R.speed.add(R.before() + R.wrote); paintRecv();
+  });
+  R.chain.catch(e => R.stop(e));
+}
+R.before = () => R.files.slice(0, R.i).reduce((a, f) => a + f.size, 0);
+async function start() {
+  if (R.on) return;
+  R.on = true; R.err = ''; busy = true; awake(); paintRecv();
+  try {
+    for (; R.i < R.files.length; R.i++) {
+      const f = R.files[R.i]; R.got = R.wrote = 0; R.buf = []; R.bufLen = 0; R.chain = Promise.resolve();
+      const full = new Promise((ok, no) => { R.full = ok; R.stop = no; }); full.catch(() => {});
+      R.sink = await openSink(f);
+      ask(); if (!f.size) R.full();
+      await full; await R.chain;
+      const file = await R.sink.close(); R.sink = null;
+      if (file) saveRow(R.i, f, file);
+    }
+    R.end = true; R.on = busy = false; put(R.conn, { t: 'done' }); paintRecv();
+  } catch (e) {
+    if (R.sink) { try { R.sink.abort(); } catch (_) {} } R.sink = null; R.on = busy = false;
+    fail({ src: 'השולח לא מצליח לקרוא את הקובץ. בקשו ממנו לבחור אותו מחדש ולשלוח קוד חדש.', cancel: 'ההורדה בוטלה.', space: 'אין מספיק מקום פנוי במכשיר לקובץ הזה.', memory: 'הדפדפן הזה לא יכול לשמור קובץ כל כך גדול. פתחו את הקישור ב־Chrome או ב־Safari, לא בגלישה פרטית.' }[e.message] || 'השמירה נכשלה.');
+  }
+}
+function fail(msg) { R.err = msg; paintRecv(); }
+function saveRow(i, f, file) {
+  const a = document.createElement('a'); a.className = 'btn small'; a.textContent = 'שמירה'; a.download = f.name; a.href = URL.createObjectURL(file);
+  a.setAttribute('aria-label', 'שמירת ' + f.name); R.manual = true; $('list').children[i].append(a);
+}
+function paintRecv() {
+  if (R.err) return say('ההעברה נעצרה', R.err, [['לנסות שוב', () => { R.err = ''; start(); }, true]], true);
+  if (R.end) { code.set(1); return say('הכול אצלך', R.manual ? 'לחצו על שמירה ליד כל קובץ כדי להעביר אותו למכשיר.' : `${count(R.files.length)}, ${size(R.total)}, בתיקיית ההורדות.`, [['לשלוח בחזרה', () => { location.href = '/' + (LOCAL ? location.search : ''); }]]); }
+  if (!R.files) {
+    if (R.asleep) return say('מחכים לשולח', 'הדף אצל השולח סגור או ברקע. בקשו ממנו לפתוח אותו, והחיבור ימשיך לבד.', []);
+    if (R.fails > 2) return say('עוד לא מחוברים', 'ממשיכים לנסות. אם זה לא עוזר, חברו את שני המכשירים לאותה רשת Wi‑Fi.', []);
+    return say('מתחברים לחבר', 'זה לוקח כמה שניות.', []);
+  }
+  if (!R.on) return say('מחכה לך משלוח', `${count(R.files.length)}, ${size(R.total)}${R.live ? '' : '. מתחברים מחדש לשולח'}`, [['קבלה', start, true]]);
+  const have = R.before() + R.wrote, p = R.total ? have / R.total : 1, v = R.speed.get(); code.set(p);
+  say(iso(Math.floor(p * 100) + '%'), R.live ? `${size(have)} מתוך ${size(R.total)}${v ? `, ${size(v)} לשנייה, ${eta((R.total - have) / v)}` : ''}. השאירו את שני המסכים פתוחים.` : 'החיבור נפל. מתחברים שוב וממשיכים מאותה נקודה.', []);
+}
+setInterval(() => { if (R.id && R.live && !R.end) { put(R.conn, { t: 'hb' }); if (Date.now() - R.seen > 15000) connect(); } }, 3000);
+
+/* ---------- התחלה ---------- */
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  if (busy) awake();
+  if (S.peer && !S.peer.destroyed && S.peer.disconnected) S.peer.reconnect();
+});
+$('pick').onclick = () => $('file').click();
+$('file').onchange = e => { choose(e.target.files); e.target.value = ''; };
+addEventListener('hashchange', () => location.reload());
+async function boot() {
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+  const id = location.hash.slice(1);
+  if (/^[a-z0-9]{20}$/.test(id)) {
+    document.body.dataset.side = 'receive'; document.querySelector('meta[name=theme-color]').content = '#0E4A40';
+    $('pick').hidden = true; R.id = id; paintRecv();
+    try { const d = await navigator.storage.getDirectory(); for await (const [k, h] of d.entries()) if (k.startsWith('f-') && Date.now() - (await h.getFile()).lastModified > 864e5) await d.removeEntry(k); } catch (_) {}
+  } else {
+    addEventListener('dragover', e => { e.preventDefault(); document.body.classList.add('over'); });
+    addEventListener('dragleave', () => document.body.classList.remove('over'));
+    addEventListener('drop', e => { e.preventDefault(); document.body.classList.remove('over'); if (!S.clients.size) choose(e.dataTransfer.files); });
+  }
+  code.kick();
+  if (!window.Peer || !window.qrcode || !window.RTCPeerConnection) { $('pick').hidden = true; return say('הדף לא נטען עד הסוף', 'בדקו את החיבור לאינטרנט ורעננו. אם זה חוזר, פתחו ב־Chrome או ב־Safari.', [['רענון', () => location.reload(), true]], true); }
+  if (R.id) { code.make(linkOf(id)); connect(); }
+}
+boot();
+</script>
+</body>
+</html>
