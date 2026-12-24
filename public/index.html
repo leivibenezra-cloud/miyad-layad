@@ -58,16 +58,17 @@ li .s{color:var(--soft);flex:none}
 <main>
   <div class="stage">
     <canvas id="qr" role="img" aria-label="קוד QR לקבלת הקבצים"></canvas>
-    <button class="pick" id="pick"><span>בחירת קבצים</span></button>
+    <button class="pick" id="pick"><span>בחירת תמונות</span></button>
   </div>
   <section class="say">
     <h1 id="title">כל קובץ, ישר לחבר</h1>
-    <p id="sub" role="status">בוחרים קבצים, החבר סורק את הקוד, והם עוברים מהמכשיר שלך לשלו. בלי מגבלת גודל, ושום שרת לא שומר עותק.</p>
+    <p id="sub" role="status">בוחרים כמה תמונות שרוצים, החבר סורק את הקוד, והם עוברים מהמכשיר שלך לשלו. בלי מגבלת גודל, ושום שרת לא שומר עותק.</p>
     <div class="acts" id="acts"></div>
     <ul id="list" hidden></ul>
   </section>
 </main>
 <input type="file" id="file" multiple hidden>
+<input type="file" id="photos" accept="image/*,video/*" multiple hidden>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js" integrity="sha384-nlUQ8ZqCbvStErob+biJNzSgltf6urV3VGqhfIfzhmg9RXmpeRm76ELw0pYnKlTR" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js" integrity="sha384-8FWZA6BGMXhsfO+BLtrJK0We6gg5o1JyO8xQm6peWDEUs17ACA5ziE/NIAkl9z2k" crossorigin="anonymous"></script>
 <script>
@@ -253,17 +254,18 @@ const shareActs = () => {
   a.push(['העתקת הקישור', async b => { try { await navigator.clipboard.writeText(linkOf(S.id)); b.textContent = 'הקישור הועתק'; } catch (_) { prompt('הקישור:', linkOf(S.id)); } }, !navigator.share]);
   return a;
 };
+const morePhotos = ['תמונות אחרות', () => $('photos').click()];
 const other = ['קבצים אחרים', () => $('file').click()];
 function paintSend() {
   if (!S.files.length) return;
   const cs = [...S.clients.values()], act = cs.filter(c => c.started && !c.done), c = act[act.length - 1], many = act.length > 1 ? ` ${act.length} מכשירים מקבלים עכשיו.` : '';
-  if (c && c.bad) return say('הקובץ לא נקרא', 'אי אפשר לקרוא את הקובץ מהמכשיר. ייתכן שהוא נמחק או שהוא שמור רק בענן. בחרו אותו מחדש.', [other], true);
+  if (c && c.bad) return say('הקובץ לא נקרא', 'אי אפשר לקרוא את הקובץ מהמכשיר. ייתכן שהוא נמחק או שהוא שמור רק בענן. בחרו אותו מחדש.', [morePhotos, other], true);
   if (c) {
     const p = S.total ? c.acked / S.total : 1, v = c.speed.get(); code.set(p);
     if (!c.live) return say(iso(Math.floor(p * 100) + '%'), 'החיבור נפל. ההעברה תמשיך מאותה נקודה ברגע שהחבר יתחבר שוב.', []);
     return say(iso(Math.floor(p * 100) + '%'), `${size(c.acked)} מתוך ${size(S.total)}${v ? `, ${size(v)} לשנייה, ${eta((S.total - c.acked) / v)}` : ''}. השאירו את שני המסכים פתוחים.${many}`, []);
   }
-  if (cs.some(c => c.done) && !S.more) { busy = false; code.set(1); return say('הגיע ליעד', `${count(S.files.length)}, ${size(S.total)}, נמצאים אצל החבר.`, [other, ['לעוד חבר', () => { S.more = true; busy = true; S.clients.clear(); code.make(linkOf(S.id)); S.more = false; paintSend(); }]]); }
+  if (cs.some(c => c.done) && !S.more) { busy = false; code.set(1); return say('הגיע ליעד', `${count(S.files.length)}, ${size(S.total)}, נמצאים אצל החבר.`, [morePhotos, other, ['לעוד חבר', () => { S.more = true; busy = true; S.clients.clear(); code.make(linkOf(S.id)); S.more = false; paintSend(); }]]); }
   code.set(0);
   if (cs.some(c => c.live && !c.done)) return say('החבר מחובר', 'עכשיו נשאר לו ללחוץ על קבלה.', []);
   if (!S.ready) return say('מכינים את הקוד', 'מתחברים. אם זה נמשך יותר מכמה שניות, בדקו שיש אינטרנט.', []);
@@ -392,10 +394,27 @@ function fail(msg) { R.err = msg; paintRecv(); }
 function saveRow(i, f, file) {
   const a = document.createElement('a'); a.className = 'btn small'; a.textContent = 'שמירה'; a.download = f.name; a.href = URL.createObjectURL(file);
   a.setAttribute('aria-label', 'שמירת ' + f.name); R.manual = true; $('list').children[i].append(a);
+  R.saved.push({ file, name: f.name, a });
+}
+// שמירת הכול: בטלפון דרך חלון השיתוף (באייפון זה שומר את כל התמונות לגלריה יחד), ואחרת מוריד אחד אחד.
+const TYPES = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp', heic: 'image/heic', heif: 'image/heif',
+  mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', pdf: 'application/pdf' };
+const shareable = () => R.saved.map(s => new File([s.file], s.name, { type: TYPES[s.name.split('.').pop().toLowerCase()] || 'application/octet-stream' }));
+async function saveAll() {
+  const files = shareable();
+  if (navigator.canShare && navigator.canShare({ files })) {
+    try { await navigator.share({ files }); return; } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  for (const s of R.saved) { s.a.click(); await sleep(400); }
 }
 function paintRecv() {
   if (R.err) return say('ההעברה נעצרה', R.err, [['לנסות שוב', () => { R.err = ''; start(); }, true]], true);
-  if (R.end) { code.set(1); return say('הכול אצלך', R.manual ? 'לחצו על שמירה ליד כל קובץ כדי להעביר אותו למכשיר.' : `${count(R.files.length)}, ${size(R.total)}, בתיקיית ההורדות.`, [['לשלוח בחזרה', () => { location.href = '/' + (LOCAL ? location.search : ''); }]]); }
+  if (R.end) {
+    code.set(1);
+    const back = ['לשלוח בחזרה', () => { location.href = '/' + (LOCAL ? location.search : ''); }], many = R.saved.length > 1;
+    return say('הכול אצלך', R.manual ? (many ? 'לחצו על שמירת הכול. באייפון בוחרים אחר כך „שמירת תמונות“.' : 'לחצו על שמירה כדי להעביר את הקובץ למכשיר.') : `${count(R.files.length)}, ${size(R.total)}, בתיקיית ההורדות.`,
+      many ? [['שמירת הכול', saveAll, true], back] : [back]);
+  }
   if (!R.files) {
     if (R.asleep) return say('מחכים לשולח', 'הדף אצל השולח סגור או ברקע. בקשו ממנו לפתוח אותו, והחיבור ימשיך לבד.', []);
     if (R.fails > 2) return say('עוד לא מחוברים', 'ממשיכים לנסות. אם זה לא עוזר, חברו את שני המכשירים לאותה רשת Wi‑Fi.', []);
@@ -413,8 +432,8 @@ document.addEventListener('visibilitychange', () => {
   if (busy) awake();
   if (S.peer && !S.peer.destroyed && S.peer.disconnected) S.peer.reconnect();
 });
-$('pick').onclick = () => $('file').click();
-$('file').onchange = e => { choose(e.target.files); e.target.value = ''; };
+$('pick').onclick = () => $('photos').click();
+$('file').onchange = $('photos').onchange = e => { choose(e.target.files); e.target.value = ''; };
 addEventListener('hashchange', () => location.reload());
 async function boot() {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
@@ -424,6 +443,8 @@ async function boot() {
     $('pick').hidden = true; R.id = id; paintRecv();
     try { const d = await navigator.storage.getDirectory(); for await (const [k, h] of d.entries()) if (k.startsWith('f-') && Date.now() - (await h.getFile()).lastModified > 864e5) await d.removeEntry(k); } catch (_) {}
   } else {
+    say($('title').textContent, $('sub').textContent, [other]);
+    $('sub').className = '';
     addEventListener('dragover', e => { e.preventDefault(); document.body.classList.add('over'); });
     addEventListener('dragleave', () => document.body.classList.remove('over'));
     addEventListener('drop', e => { e.preventDefault(); document.body.classList.remove('over'); if (!S.clients.size) choose(e.dataTransfer.files); });
